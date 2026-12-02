@@ -22,6 +22,7 @@ import { loadCardNames, suggestNames, closestName } from './cardnames.js';
 
 const $ = (id) => document.getElementById(id);
 const qInput = $('q');
+const qClear = $('q-clear');
 const resultsEl = $('results');
 const summaryEl = $('summary');
 const emptyEl = $('empty');
@@ -1081,6 +1082,7 @@ async function loadIndex() {
     const params = new URLSearchParams(location.search);
     const initial = params.get('q');
     if (initial) qInput.value = initial;
+    qClear.hidden = !qInput.value;
 
     try {
       const saved = localStorage.getItem(LIST_KEY);
@@ -1306,7 +1308,15 @@ let timer;
 qInput.addEventListener('input', () => {
   clearTimeout(timer);
   const q = qInput.value;
+  qClear.hidden = !q;
   timer = setTimeout(() => runSearch(q), 120);
+});
+
+qClear.addEventListener('click', () => {
+  qInput.value = '';
+  qInput.dispatchEvent(new Event('input'));
+  qInput.dispatchEvent(new Event('change')); // drops ?q= from the URL
+  qInput.focus();
 });
 
 qInput.addEventListener('change', () => {

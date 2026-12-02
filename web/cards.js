@@ -40,6 +40,28 @@ export function scryfallPageUrl(card) {
   return `https://scryfall.com/card/${encodeURIComponent(card.setId.toLowerCase())}/${encodeURIComponent(card.collectorNumber)}`;
 }
 
+const printingStock = new WeakMap();
+
+/**
+ * printingKey -> Map(deck -> copies), built once per index. Search results ask
+ * this for every row, and scanning the whole catalogue per row froze typing.
+ */
+function stockByPrinting(index) {
+  let byKey = printingStock.get(index);
+  if (byKey) return byKey;
+  byKey = new Map();
+  for (const deck of index.decks) {
+    for (const c of deck.cards) {
+      const key = printingKey(c);
+      let decks = byKey.get(key);
+      if (!decks) byKey.set(key, decks = new Map());
+      decks.set(deck, (decks.get(deck) ?? 0) + c.quantity);
+    }
+  }
+  printingStock.set(index, byKey);
+  return byKey;
+}
+
 /**
  * Other decks stocking the same printing.
  *
@@ -54,19 +76,14 @@ export function scryfallPageUrl(card) {
  */
 export function otherDecksWithCard(index, card, excludeDeckId) {
   if (!index?.decks || !card) return [];
-  const key = printingKey(card);
   const out = [];
 
-  for (const deck of index.decks) {
-    if (deck.id === excludeDeckId) continue;
-    let quantity = 0;
-    for (const c of deck.cards) if (printingKey(c) === key) quantity += c.quantity;
-    if (quantity > 0) {
-      out.push({
-        deckId: deck.id, deckName: deck.name, deckUrl: deck.url, quantity,
-        discount: deck.discount ?? null,
-      });
-    }
+  for (const [deck, quantity] of stockByPrinting(index).get(printingKey(card)) ?? []) {
+    if (deck.id === excludeDeckId || quantity <= 0) continue;
+    out.push({
+      deckId: deck.id, deckName: deck.name, deckUrl: deck.url, quantity,
+      discount: deck.discount ?? null,
+    });
   }
   // Best discount first: the reason to look at this list at all is usually to
   // find the cheaper copy.
